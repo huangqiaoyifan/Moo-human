@@ -259,7 +259,15 @@ function restoreJson(file) {
       const backup = JSON.parse(String(reader.result));
       const reviewer = backup.reviewer_name || backup.reviewer_id;
       if (backup.version !== 1 || !reviewer || !backup.answers) throw new Error("无效 JSON 备份格式");
-      applyImportedAnswers(reviewer, backup.answers, backup.current_image);
+      const allowedIds = new Set(state.dataset.images.flatMap((image) => image.cards.map((card) => card.id)));
+      const compatible = Object.fromEntries(Object.entries(backup.answers).filter(([itemId]) => allowedIds.has(itemId)));
+      const obsoleteCount = Object.keys(backup.answers).length - Object.keys(compatible).length;
+      if (obsoleteCount > 0) {
+        const accepted = window.confirm(`此 JSON 留档有 ${obsoleteCount} 条评分属于已更新的旧文本。将恢复 ${Object.keys(compatible).length} 条编号未变的评分，并跳过旧文本评分。是否继续？`);
+        if (!accepted) return;
+      }
+      applyImportedAnswers(reviewer, compatible, backup.current_image,
+        obsoleteCount ? `已恢复 ${Object.keys(compatible).length} 条评分，跳过 ${obsoleteCount} 条旧文本评分` : "");
     } catch (error) { toast(error.message || "无法读取该备份"); }
   };
   reader.readAsText(file);
